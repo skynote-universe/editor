@@ -511,25 +511,36 @@ export class SkyNoteEditor<TContainer = unknown> {
   }
 
   /** 与导出共用的尺寸及预算计算，供宿主在生成前显示真实输出尺寸。 */
-  getPngExportInfo(options: { scope?: 'content' | 'selection'; scale?: number } = {}): {
+  getPngExportInfo(options: { scope?: 'content' | 'selection'; scale?: number; region?: RectBounds } = {}): {
     bounds: RectBounds;
     width: number;
     height: number;
   } {
+    const region = options.region;
+    if (
+      region &&
+      (![region.left, region.right, region.top, region.bottom].every(Number.isFinite) ||
+        region.right <= region.left ||
+        region.bottom <= region.top)
+    )
+      throw new Error('导出区域无效');
     const content =
-      options.scope === 'selection'
+      region ??
+      (options.scope === 'selection'
         ? this.getEntitiesBounds({ nodeIds: [...this.selectedNodeIds], connectorIds: [...this.selectedConnectorIds] })
         : this.getEntitiesBounds({
             nodeIds: this.getNodes().map((node) => node.id),
             connectorIds: this.getConnectors().map((connector) => connector.id)
-          });
+          }));
     if (!content) throw new Error(options.scope === 'selection' ? '请先选择要导出的内容' : '画布没有可导出的内容');
-    const bounds = {
-      left: content.left - 16,
-      top: content.top - 16,
-      right: content.right + 16,
-      bottom: content.bottom + 16
-    };
+    const bounds = region
+      ? { ...region }
+      : {
+          left: content.left - 16,
+          top: content.top - 16,
+          right: content.right + 16,
+          bottom: content.bottom + 16
+        };
     const scale = options.scale ?? 1;
     const width = Math.ceil((bounds.right - bounds.left) * scale);
     const height = Math.ceil((bounds.bottom - bounds.top) * scale);
@@ -549,6 +560,8 @@ export class SkyNoteEditor<TContainer = unknown> {
   async exportPng(
     options: {
       scope?: 'content' | 'selection';
+      /** 指定世界坐标矩形时精确导出，不改变视口或选区。 */
+      region?: RectBounds;
       scale?: number;
       background?: 'transparent' | 'canvas';
       signal?: AbortSignal;
