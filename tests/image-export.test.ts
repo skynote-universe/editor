@@ -93,4 +93,40 @@ describe('图片导出门面', () => {
       editor.destroy();
     }
   });
+
+  it('指定 region 精确导出世界坐标矩形，不受区外节点影响，非法 region 提前拒绝且不改变视口与选区', async () => {
+    const captured: CanvasExportRequest[] = [];
+    const exportPng = vi.fn(async (request: CanvasExportRequest) => {
+      captured.push(request);
+      return result;
+    });
+    const editor = setup(exportPng);
+    const insideId = editor.createNode({ nodeType: 'shape', x: 10, y: 20, width: 60, height: 40 })!;
+    const outsideId = editor.createNode({ nodeType: 'shape', x: 500, y: 500, width: 80, height: 80 })!;
+    editor.select([outsideId]);
+    const viewport = { ...editor.viewport };
+    const region = { left: 0, top: 0, right: 100, bottom: 80 };
+    try {
+      expect(insideId).toBeTruthy();
+      const info = editor.getPngExportInfo({ region, scale: 2 });
+      expect(info).toEqual({ bounds: region, width: 200, height: 160 });
+
+      await expect(editor.exportPng({ region, scale: 2 })).resolves.toEqual(result);
+      expect(captured).toHaveLength(1);
+      expect(captured[0]?.bounds).toEqual(region);
+      expect(captured[0]?.scale).toBe(2);
+      expect(editor.viewport).toEqual(viewport);
+      expect([...editor.selectedNodeIds]).toEqual([outsideId]);
+
+      await expect(
+        editor.exportPng({ region: { left: 100, top: 0, right: 100, bottom: 80 } })
+      ).rejects.toThrow();
+      await expect(
+        editor.exportPng({ region: { left: 0, top: Number.NaN, right: 100, bottom: 80 } })
+      ).rejects.toThrow();
+      expect(captured).toHaveLength(1);
+    } finally {
+      editor.destroy();
+    }
+  });
 });
